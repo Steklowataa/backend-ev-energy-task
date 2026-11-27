@@ -30,10 +30,16 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("Location")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -51,56 +57,72 @@ namespace backend.Migrations
                         new
                         {
                             Id = 1,
+                            Latitude = 51.503399999999999,
                             Location = "London, 10 Downing Street, Westminster",
+                            Longitude = -0.12759999999999999,
                             Name = "Charger A1",
                             Speed = 22
                         },
                         new
                         {
                             Id = 2,
+                            Latitude = 51.5152,
                             Location = "London, Oxford Street 200, West End",
+                            Longitude = -0.1419,
                             Name = "Charger B2",
                             Speed = 22
                         },
                         new
                         {
                             Id = 3,
+                            Latitude = 51.530799999999999,
                             Location = "London, King's Cross Station, Euston Road",
+                            Longitude = -0.12379999999999999,
                             Name = "Charger C3",
                             Speed = 19
                         },
                         new
                         {
                             Id = 4,
+                            Latitude = 51.504899999999999,
                             Location = "London, Canary Wharf, 1 Canada Square",
+                            Longitude = -0.0195,
                             Name = "Charger D4",
                             Speed = 18
                         },
                         new
                         {
                             Id = 5,
+                            Latitude = 51.542999999999999,
                             Location = "London, Westfield Stratford City, Montfichet Road",
+                            Longitude = -0.0089999999999999993,
                             Name = "Charger E5",
                             Speed = 24
                         },
                         new
                         {
                             Id = 6,
+                            Latitude = 51.539200000000001,
                             Location = "London, Camden High Street 50, Camden Town",
+                            Longitude = -0.1426,
                             Name = "Charger F6",
                             Speed = 22
                         },
                         new
                         {
                             Id = 7,
+                            Latitude = 51.461300000000001,
                             Location = "London, Brixton Road 100, Brixton",
+                            Longitude = -0.11559999999999999,
                             Name = "Charger G7",
                             Speed = 19
                         },
                         new
                         {
                             Id = 8,
+                            Latitude = 51.472299999999997,
                             Location = "London, Heathrow Airport, Terminal 5",
+                            Longitude = -0.48849999999999999,
                             Name = "Charger H8",
                             Speed = 20
                         });

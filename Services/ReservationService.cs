@@ -101,7 +101,7 @@ public class ReservationService
             r.CancelledAtUtc == null &&
             r.StartUtc < end && r.EndUtc > start))
         .OrderBy(c => c.Id)
-        .Select(c => new ChargerDto(c.Id, c.Name, c.Location, c.Speed))
+        .Select(c => new ChargerDto(c.Id, c.Name, c.Location, c.Latitude, c.Longitude, c.Speed))
         .ToArrayAsync(ct);
 }
 
@@ -124,5 +124,5 @@ public class ReservationService
         LondonTime.ToLondon( new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)));
 
     private static ReservationDto ToDto(Reservation r, Charger c) =>
-        new(r.Id, c.Id, c.Name, c.Location, c.Speed, AsUtc(r.StartUtc), AsUtc(r.EndUtc), r.CancelledAtUtc != null);
+        new(r.Id, c.Id, c.Name, c.Location, c.Latitude, c.Longitude, c.Speed, AsUtc(r.StartUtc), AsUtc(r.EndUtc), r.CancelledAtUtc != null);
 }

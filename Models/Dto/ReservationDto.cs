@@ -7,6 +7,8 @@ public record ReservationDto(
     int ChargerId,
     string ChargerName,
     string ChargerLocation,
+    double ChargerLatitude,
+    double ChargerLongitude,
     int ChargerSpeed,
     DateTimeOffset From,
     DateTimeOffset To,

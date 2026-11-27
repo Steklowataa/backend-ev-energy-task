@@ -34,6 +34,12 @@ builder.Services.AddScoped<ChargerService>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddControllers();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins("http://localhost:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+
 
 var app = builder.Build();
 
@@ -44,6 +50,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseCors();
 
 app.MapControllers();
 
