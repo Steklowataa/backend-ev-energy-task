@@ -1,12 +1,32 @@
 using backend.Services;
 using backend.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.AddSecurityDefinition("ClientId", new OpenApiSecurityScheme
+    {
+        Name = "X-Client-Id",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.ApiKey,
+        Description = "Anonimowy identyfikator klienta (GUID), np. 11111111-1111-1111-1111-111111111111"
+    });
 
+    c.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "ClientId" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 builder.Services.AddHttpClient<ICarbonIntensityClient, CarbonIntensityClient>();
 builder.Services.AddScoped<GenerationMixService>();
 builder.Services.AddScoped<ChargingWindowService>();

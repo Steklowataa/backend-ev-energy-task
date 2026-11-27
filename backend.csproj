@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>c3f06fc6-5662-482e-b733-e8002e143dd0</UserSecretsId>
+    <DefaultItemExcludes>$(DefaultItemExcludes);backend.Tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +17,9 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.*" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.4.0" />
     <PackageReference Include="TimeZoneConverter" Version="8.0.1" />
+    <Compile Remove="backend.Tests/**" />
+    <EmbeddedResource Remove="backend.Tests/**" />
+    <None Remove="backend.Tests/**" />
   </ItemGroup>
 
 </Project>
