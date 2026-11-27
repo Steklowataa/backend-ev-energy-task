@@ -76,4 +76,66 @@ public class ChargingWindowServiceTests
         var service = new ChargingWindowService(new FakeClient(Array.Empty<GenerationSlot>()));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.GetBestWindowsAsync(hours));
     }
+    
+    [Fact]
+    public async Task Window_length_matches_requested_hours()
+    {
+        var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
+        var service = new ChargingWindowService(new FakeClient(Slots(start, Enumerable.Repeat(50.0, 24).ToArray())));
+
+        var result = await service.GetBestWindowsAsync(3);
+
+        Assert.All(result, w => Assert.Equal(TimeSpan.FromHours(3), w.To - w.From));
+    }
+
+    [Fact]
+    public async Task Tie_picks_the_earliest_window()
+    {
+        var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
+        var service = new ChargingWindowService(new FakeClient(Slots(start, Enumerable.Repeat(50.0, 8).ToArray())));
+
+        var result = await service.GetBestWindowsAsync(1);
+
+        Assert.Equal(start, result[0].From.UtcDateTime);
+        Assert.Equal(1, result[0].Rank);
+    }
+
+    [Fact]
+    public async Task Returns_fewer_than_three_when_no_more_non_overlapping_windows_fit()
+    {
+        var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
+        var service = new ChargingWindowService(new FakeClient(Slots(start, 10, 20, 30, 40)));
+
+        var result = await service.GetBestWindowsAsync(1);
+
+        Assert.Equal(2, result.Length);
+        Assert.Equal(35, result[0].CleanEnergyPercent); 
+        Assert.Equal(15, result[1].CleanEnergyPercent); 
+    }
+
+    [Fact]
+    public async Task Sorts_slots_by_time_before_searching()
+    {
+        var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
+        var shuffled = Slots(start, 10, 90, 90, 10).Reverse().ToArray();
+        var service = new ChargingWindowService(new FakeClient(shuffled));
+
+        var result = await service.GetBestWindowsAsync(1);
+
+        Assert.Equal(90, result[0].CleanEnergyPercent);
+        Assert.Equal(start.AddMinutes(30), result[0].From.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task Returns_times_in_london_offset()
+    {
+    // lipiec: Londyn to UTC+1
+        var start = new DateTime(2026, 7, 15, 10, 0, 0, DateTimeKind.Utc);
+        var service = new ChargingWindowService(new FakeClient(Slots(start, 50, 50)));
+
+        var result = await service.GetBestWindowsAsync(1);
+
+        Assert.Equal(TimeSpan.FromHours(1), result[0].From.Offset);
+        Assert.Equal(11, result[0].From.Hour);
+    }
 }

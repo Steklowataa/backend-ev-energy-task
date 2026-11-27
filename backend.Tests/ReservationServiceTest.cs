@@ -126,4 +126,101 @@ public class ReservationServiceTests
         Assert.Single(mine);
         Assert.Equal(1, mine[0].ChargerId);
     }
+
+
+    [Fact]
+    public async Task Available_returns_all_chargers_when_nothing_is_reserved()
+    {
+        var service = CreateService();
+
+        var result = await service.GetAvailableChargersAsync(Tomorrow(14), 3);
+
+        Assert.Equal(8, result.Length);
+    }
+
+    [Fact]
+    public async Task Available_excludes_charger_with_overlapping_reservation()
+    {
+        var service = CreateService();
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+
+        var result = await service.GetAvailableChargersAsync(Tomorrow(15), 2); // 15-17
+
+        Assert.DoesNotContain(result, c => c.Id == 1);
+        Assert.Equal(7, result.Length);
+    }
+
+    [Fact]
+    public async Task Available_excludes_charger_when_query_overlaps_reservation_start()
+    {
+        var service = CreateService();
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+
+        var result = await service.GetAvailableChargersAsync(Tomorrow(12), 3); // 12-15
+
+        Assert.DoesNotContain(result, c => c.Id == 1);
+    }
+
+    [Fact]
+    public async Task Available_includes_charger_when_terms_only_touch()
+    {
+        var service = CreateService();
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+
+        var after = await service.GetAvailableChargersAsync(Tomorrow(17), 2);  // zaczyna się, gdy tamta się kończy
+        var before = await service.GetAvailableChargersAsync(Tomorrow(11), 3); // kończy się, gdy tamta się zaczyna
+
+        Assert.Contains(after, c => c.Id == 1);
+        Assert.Contains(before, c => c.Id == 1);
+    }
+
+    [Fact]
+    public async Task Available_includes_charger_again_after_cancellation()
+    {
+        var service = CreateService();
+        var created = await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3));
+        await service.CancelAsync(Alice, created.Id);
+
+        var result = await service.GetAvailableChargersAsync(Tomorrow(14), 3);
+
+        Assert.Contains(result, c => c.Id == 1);
+        Assert.Equal(8, result.Length);
+    }
+
+    [Fact]
+    public async Task Available_other_chargers_are_not_affected()
+    {
+        var service = CreateService();
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3));
+        await service.CreateAsync(Bob, new CreateReservationRequest(2, Tomorrow(14), 3));
+
+        var result = await service.GetAvailableChargersAsync(Tomorrow(14), 3);
+
+        Assert.Equal(6, result.Length);
+        Assert.DoesNotContain(result, c => c.Id == 1 || c.Id == 2);
+    }
+
+    [Fact]
+    public async Task Available_rejects_start_in_the_past()
+    {
+        var service = CreateService();
+
+        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+            service.GetAvailableChargersAsync(DateTimeOffset.UtcNow.AddHours(-1), 2));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task Available_rejects_invalid_hours(int hours)
+    {
+        var service = CreateService();
+
+        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+            service.GetAvailableChargersAsync(Tomorrow(10), hours));
+
+        Assert.Equal(400, ex.StatusCode);
+    }
 }

@@ -29,4 +29,12 @@ public class ChargersController : ControllerBase
         try { return Ok(await _reservations.GetOccupiedAsync(id, ct)); }
         catch (ReservationException ex) { return StatusCode(ex.StatusCode, new { error = ex.Message }); }
     }
+
+    // GET /api/chargers/available?from=2026-11-28T14:00:00Z&hours=3
+    [HttpGet("available")]
+    public async Task<ActionResult<ChargerDto[]>> GetAvailable([FromQuery] DateTimeOffset from, [FromQuery] int hours, CancellationToken ct)
+    {
+        try { return Ok(await _reservations.GetAvailableChargersAsync(from, hours, ct)); }
+        catch (ReservationException ex) { return StatusCode(ex.StatusCode, new { error = ex.Message }); }
+    }
 }

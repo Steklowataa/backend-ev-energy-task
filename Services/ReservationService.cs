@@ -84,6 +84,27 @@ public class ReservationService
         await _db.SaveChangesAsync(ct);
     }
 
+    public async Task<ChargerDto[]> GetAvailableChargersAsync(DateTimeOffset from, int hours, CancellationToken ct = default)   
+    {
+    if (hours < 1 || hours > 6)
+        throw new ReservationException("Czas rezerwacji musi wynosić od 1 do 6 pełnych godzin.", 400);
+
+    var start = from.UtcDateTime;
+    var end = start.AddHours(hours);
+
+    if (start < DateTime.UtcNow)
+        throw new ReservationException("Termin nie może zaczynać się w przeszłości.", 400);
+
+    return await _db.Chargers.AsNoTracking()
+        .Where(c => !_db.Reservations.Any(r =>
+            r.ChargerId == c.Id &&
+            r.CancelledAtUtc == null &&
+            r.StartUtc < end && r.EndUtc > start))
+        .OrderBy(c => c.Id)
+        .Select(c => new ChargerDto(c.Id, c.Name, c.Location, c.Speed))
+        .ToArrayAsync(ct);
+}
+
     public async Task<OccupiedSlotDto[]> GetOccupiedAsync(int chargerId, CancellationToken ct = default)
     {
         if (!await _db.Chargers.AnyAsync(c => c.Id == chargerId, ct))
@@ -100,7 +121,7 @@ public class ReservationService
     }
 
     private static DateTimeOffset AsUtc(DateTime d) =>
-        new(DateTime.SpecifyKind(d, DateTimeKind.Utc), TimeSpan.Zero);
+        LondonTime.ToLondon( new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)));
 
     private static ReservationDto ToDto(Reservation r, Charger c) =>
         new(r.Id, c.Id, c.Name, c.Location, c.Speed, AsUtc(r.StartUtc), AsUtc(r.EndUtc), r.CancelledAtUtc != null);
