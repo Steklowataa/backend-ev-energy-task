@@ -28,7 +28,24 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 builder.Services.AddHttpClient<ICarbonIntensityClient, CarbonIntensityClient>();
+builder.Services.AddHttpClient<IOpenChargeMapClient, OpenChargeMapClient>(
+    (sp, client) =>
+    {
+        var config = sp.GetRequiredService<IConfiguration>();
+
+        client.BaseAddress = new Uri(
+            config["OpenChargeMap:BaseUrl"]!);
+
+        var apiKey = config["OpenChargeMap:ApiKey"];
+
+        client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+
+        client.DefaultRequestHeaders.Add(
+            "User-Agent",
+            "LondonEVChargingApp/1.0");
+    });
 builder.Services.AddScoped<GenerationMixService>();
+builder.Services.AddScoped<ChargerImportService>();
 builder.Services.AddScoped<ChargingWindowService>();
 builder.Services.AddScoped<ChargerService>();
 builder.Services.AddScoped<ReservationService>();
@@ -42,6 +59,16 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    var context = services.GetRequiredService<AppDbContext>();
+    var httpClient = new HttpClient();
+    var apiKey = builder.Configuration["OpenChargeMap:ApiKey"] ?? "";
+
+    await DbSeeder.SeedChargersAsync(context, httpClient, apiKey);
+}
 
 if (app.Environment.IsDevelopment())
 {

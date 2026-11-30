@@ -9,7 +9,7 @@ public record ReservationDto(
     string ChargerLocation,
     double ChargerLatitude,
     double ChargerLongitude,
-    int ChargerSpeed,
+    double? ChargerSpeed,
     DateTimeOffset From,
     DateTimeOffset To,
     bool Cancelled

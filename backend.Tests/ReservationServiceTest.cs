@@ -1,5 +1,6 @@
 using backend.Data;
 using backend.Models.Dto;
+using backend.Models.Entities;
 using backend.Services;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -14,7 +15,21 @@ public class ReservationServiceTests
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         var db = new AppDbContext(options);
-        db.Database.EnsureCreated(); 
+        db.Database.EnsureCreated();
+
+        db.Chargers.AddRange(
+            Enumerable.Range(1, 8).Select(i => new Charger
+            {
+                Id = i,
+                OpenChargeMapId = 1000 + i,
+                Name = $"Test Charger {i}",
+                Location = $"London Test Street {i}",
+                Latitude = 51.50 + (i * 0.01),
+                Longitude = -0.12 - (i * 0.01),
+                Speed = 22.0
+            })
+        );
+        db.SaveChanges();
         return new ReservationService(db);
     }
 

@@ -1,3 +1,3 @@
 namespace backend.Models.Dto;
 
-public record ChargerDto(int Id, string Name, string Location, double Latitude, double Longitude, int Speed);
+public record ChargerDto(int Id, string Name, string Location, double Latitude, double Longitude, double? Speed);
