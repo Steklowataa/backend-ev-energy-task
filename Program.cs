@@ -51,10 +51,15 @@ builder.Services.AddScoped<ChargerService>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddControllers();
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins("http://localhost:5173")
-    .AllowAnyHeader()
-    .AllowAnyMethod()));
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("FrontendPolicy", policy =>
+    {
+        policy.WithOrigins("https://frontend-ev-energy-task.onrender.com")
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
 
 
 
@@ -76,8 +81,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+
+app.UseCors("FrontendPolicy");
 app.UseHttpsRedirection();
-app.UseCors();
 
 app.MapControllers();
 
