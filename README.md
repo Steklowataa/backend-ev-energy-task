@@ -24,10 +24,10 @@ dotnet user-secrets set "OpenChargeMap:ApiKey" "twoj_klucz"
   "CarbonIntensityApi": { "BaseUrl": "https://api.carbonintensity.org.uk" },
   "OpenChargeMap": {
     "BaseUrl": "https://api.openchargemap.io/v3/",
-    "Latitude": "51.5074",
-    "Longitude": "-0.1278",
-    "DistanceKm": "15",
-    "MaxResults": "50"
+    "MaxChargers": 25,
+    "SearchCenters": [
+      { "Name": "Central", "Latitude": 51.5074, "Longitude": -0.1278 }
+    ]
   }
 }
 ```
@@ -62,7 +62,7 @@ Na hostingu te same wartości ustawia się jako zmienne środowiskowe, np. `Conn
 | GET | `/api/reservations` | rezerwacje danego klienta, wymaga `X-Client-Id` |
 | DELETE | `/api/reservations/{id}` | anulowanie własnej rezerwacji, wymaga `X-Client-Id` |
  
-Kody błędów: `400` (nieprawidłowe dane), `404` (nie znaleziono; cudza rezerwacja jest traktowana jak nieistniejąca), `409` (termin zajęty), `502` (zewnętrzne API niedostępne). Komunikaty są po polsku, w formacie `{ "error": "..." }`.
+Kody błędów: `400` (nieprawidłowe dane), `404` (nie znaleziono; cudza rezerwacja jest traktowana jak nieistniejąca), `409` (termin zajęty), `502` (zewnętrzne API niedostępne). Odpowiedzi błędów zawierają `{ "code": "...", "message": "..." }` (mapowane na komunikaty dla użytkownika we frontendzie).
  
 ## Zasady biznesowe
  
