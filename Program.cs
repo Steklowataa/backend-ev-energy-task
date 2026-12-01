@@ -1,7 +1,14 @@
-using backend.Services;
 using backend.Data;
+using backend.Models.Dto;
+using backend.Options;
+using backend.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.OpenApi.Models;
+
+const string FrontendCorsPolicy = "FrontendPolicy";
+const int CacheSizeLimit = 64;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,7 +20,7 @@ builder.Services.AddSwaggerGen(c =>
         Name = "X-Client-Id",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.ApiKey,
-        Description = "Anonimowy identyfikator klienta (GUID), np. 11111111-1111-1111-1111-111111111111"
+        Description = "Anonymous client identifier (GUID), e.g. 11111111-1111-1111-1111-111111111111"
     });
 
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -27,53 +34,66 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-builder.Services.AddHttpClient<ICarbonIntensityClient, CarbonIntensityClient>();
-builder.Services.AddHttpClient<IOpenChargeMapClient, OpenChargeMapClient>(
-    (sp, client) =>
-    {
-        var config = sp.GetRequiredService<IConfiguration>();
 
-        client.BaseAddress = new Uri(
-            config["OpenChargeMap:BaseUrl"]!);
+builder.Services.AddOptions<CarbonIntensityOptions>()
+    .BindConfiguration(CarbonIntensityOptions.Section).ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddOptions<OpenChargeMapOptions>()
+    .BindConfiguration(OpenChargeMapOptions.Section).ValidateDataAnnotations().ValidateOnStart();
 
-        var apiKey = config["OpenChargeMap:ApiKey"];
+var carbon = builder.Configuration.GetSection(CarbonIntensityOptions.Section).Get<CarbonIntensityOptions>()!;
+var openChargeMap = builder.Configuration.GetSection(OpenChargeMapOptions.Section).Get<OpenChargeMapOptions>()!;
 
-        client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+builder.Services.AddHttpClient<CarbonIntensityClient>(http =>
+{
+    http.BaseAddress = new Uri(carbon.BaseUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(carbon.TimeoutSeconds);
+});
 
-        client.DefaultRequestHeaders.Add(
-            "User-Agent",
-            "LondonEVChargingApp/1.0");
-    });
+builder.Services.AddHttpClient<IOpenChargeMapClient, OpenChargeMapClient>(http =>
+{
+    http.BaseAddress = new Uri(openChargeMap.BaseUrl);
+    http.Timeout = TimeSpan.FromSeconds(openChargeMap.TimeoutSeconds);
+    http.DefaultRequestHeaders.Add("X-API-Key", openChargeMap.ApiKey);
+    http.DefaultRequestHeaders.Add("User-Agent", "LondonEVChargingApp/1.0");
+});
+
+builder.Services.AddMemoryCache(o => o.SizeLimit = CacheSizeLimit);
+builder.Services.AddScoped<ICarbonIntensityClient>(sp => new CachedCarbonIntensityClient(
+    sp.GetRequiredService<CarbonIntensityClient>(),
+    sp.GetRequiredService<IMemoryCache>(),
+    TimeSpan.FromMinutes(carbon.CacheMinutes)));
+
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<GenerationMixService>();
-builder.Services.AddScoped<ChargerImportService>();
 builder.Services.AddScoped<ChargingWindowService>();
 builder.Services.AddScoped<ChargerService>();
 builder.Services.AddScoped<ReservationService>();
+builder.Services.AddScoped<ChargerImportService>();
+
+builder.Services.AddDbContext<AppDbContext>(o =>
+    o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+
 builder.Services.AddControllers();
-builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+    options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
+        new ErrorResponse(
+            ErrorCodes.InvalidRequest,
+            $"Invalid value for: {string.Join(", ", context.ModelState.Keys)}.")));
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
-{
-    options.AddPolicy("FrontendPolicy", policy =>
-    {
-        policy.WithOrigins("https://frontend-ev-energy-task.onrender.com")
-              .AllowAnyHeader()
-              .AllowAnyMethod();
-    });
-});
-
-
+    options.AddPolicy(FrontendCorsPolicy, policy => policy
+        .WithOrigins(allowedOrigins)
+        .WithHeaders("Content-Type", "X-Client-Id")
+        .WithMethods("GET", "POST", "DELETE")));
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
-{
-    var services = scope.ServiceProvider;
-    var context = services.GetRequiredService<AppDbContext>();
-    var httpClient = new HttpClient();
-    var apiKey = builder.Configuration["OpenChargeMap:ApiKey"] ?? "";
+app.UseExceptionHandler();
 
-    await DbSeeder.SeedChargersAsync(context, httpClient, apiKey);
-}
+await PrepareDatabaseAsync(app);
 
 if (app.Environment.IsDevelopment())
 {
@@ -81,10 +101,18 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-
-app.UseCors("FrontendPolicy");
+app.UseCors(FrontendCorsPolicy);
 app.UseHttpsRedirection();
-
 app.MapControllers();
 
 app.Run();
+
+static async Task PrepareDatabaseAsync(WebApplication app)
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+
+    if (!await db.Chargers.AnyAsync())
+        await scope.ServiceProvider.GetRequiredService<ChargerImportService>().ImportAsync();
+}

@@ -4,6 +4,6 @@ namespace backend.Services;
 
 public interface IOpenChargeMapClient
 {
-    Task<List<OcmChargerDto>> GetLondonChargersAsync(
-        CancellationToken ct = default);
+    Task<IReadOnlyList<OcmChargerDto>> GetChargersNearAsync(
+        double latitude, double longitude, CancellationToken ct = default);
 }

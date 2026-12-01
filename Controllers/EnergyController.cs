@@ -8,51 +8,20 @@ namespace backend.Controllers;
 [Route("api")]
 public class EnergyController : ControllerBase
 {
-    private readonly GenerationMixService _generationMixService;
-    private readonly ChargingWindowService _chargingWindowService;
+    private readonly GenerationMixService _generationMix;
+    private readonly ChargingWindowService _chargingWindows;
 
-    public EnergyController(GenerationMixService generationMixService, ChargingWindowService chargingWindowService)
+    public EnergyController(GenerationMixService generationMix, ChargingWindowService chargingWindows)
     {
-        _generationMixService = generationMixService;
-        _chargingWindowService = chargingWindowService;
+        _generationMix = generationMix;
+        _chargingWindows = chargingWindows;
     }
 
-    // api/generation-mix
     [HttpGet("generation-mix")]
-    [ProducesResponseType(typeof(DailyGenerationSummary[]), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status502BadGateway)]
-    public async Task<ActionResult<DailyGenerationSummary[]>> GetGenerationMix(CancellationToken ct)
-    {
-        try
-        {
-            return Ok(await _generationMixService.GetThreeDaySummaryAsync(ct));
-        }
-        catch (HttpRequestException)
-        {
-            return StatusCode(StatusCodes.Status502BadGateway,
-                new { error = "Nie udało się pobrać danych z Carbon Intensity API." });
-        }
-    }
+    public async Task<ActionResult<DailyGenerationSummary[]>> GetGenerationMix(CancellationToken ct) =>
+        Ok(await _generationMix.GetThreeDaySummaryAsync(ct));
 
-
-    // api/charging-window?hours=3
     [HttpGet("charging-window")]
-    [ProducesResponseType(typeof(ChargingWindow[]), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status502BadGateway)]
-    public async Task<ActionResult<ChargingWindow[]>> GetChargingWindows([FromQuery] int hours, CancellationToken ct)
-    {
-        if (hours < 1 || hours > 6)
-            return BadRequest(new { error = "Parametr 'hours' musi być liczbą całkowitą od 1 do 6." });
-
-        try
-        {
-            return Ok(await _chargingWindowService.GetBestWindowsAsync(hours, ct));
-        }
-        catch (HttpRequestException)
-        {
-            return StatusCode(StatusCodes.Status502BadGateway,
-                new { error = "Nie udało się pobrać danych z Carbon Intensity API." });
-        }
-    }
+    public async Task<ActionResult<ChargingWindow[]>> GetChargingWindows([FromQuery] int hours, CancellationToken ct) =>
+        Ok(await _chargingWindows.GetBestWindowsAsync(hours, ct));
 }

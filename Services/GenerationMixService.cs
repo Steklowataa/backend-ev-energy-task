@@ -10,20 +10,23 @@ public class GenerationMixService
     private const int Days = 3;
     private readonly ICarbonIntensityClient _client;
 
-    public GenerationMixService(ICarbonIntensityClient client)
+    private readonly TimeProvider _time;
+
+    public GenerationMixService(ICarbonIntensityClient client, TimeProvider time)
     {
         _client = client;
+        _time = time;
     }
 
     public async Task<DailyGenerationSummary[]> GetThreeDaySummaryAsync(CancellationToken ct = default)
     {
-        var today = LondonTime.TodayLondon();
+        var today = LondonTime.TodayLondon(_time.GetUtcNow());
         var fromUtc = LondonTime.StartOfDayUtc(today);
-        var toUtc = LondonTime.StartOfDayUtc(today.AddDays(Days)).AddMinutes(-30); 
+        var toUtc = LondonTime.LastSlotStartUtc(today, ChargingRules.MixDays);
 
         var slots = await _client.GetGenerationAsync(fromUtc, toUtc, ct);
         if (slots.Length == 0)
-            throw new InvalidOperationException("No generation data available.");
+            throw new UpstreamDataException("No generation data available.");
 
         var lastDay = today.AddDays(Days - 1);
 

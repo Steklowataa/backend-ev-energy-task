@@ -1,44 +1,40 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using backend.Models.Dto;
+using backend.Options;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
 
 namespace backend.Services;
 
 public class OpenChargeMapClient : IOpenChargeMapClient
 {
     private readonly HttpClient _http;
-    private readonly IConfiguration _configuration;
+    private readonly OpenChargeMapOptions _options;
 
-    public OpenChargeMapClient(
-        HttpClient http,
-        IConfiguration configuration)
+    public OpenChargeMapClient(HttpClient http, IOptions<OpenChargeMapOptions> options)
     {
         _http = http;
-        _configuration = configuration;
+        _options = options.Value;
     }
 
-    public async Task<List<OcmChargerDto>> GetLondonChargersAsync(
-        CancellationToken ct = default)
+    public async Task<IReadOnlyList<OcmChargerDto>> GetChargersNearAsync(
+        double latitude, double longitude, CancellationToken ct = default)
     {
-        var latitude = _configuration["OpenChargeMap:Latitude"];
-        var longitude = _configuration["OpenChargeMap:Longitude"];
-        var distance = _configuration["OpenChargeMap:DistanceKm"];
-        var maxResults = _configuration["OpenChargeMap:MaxResults"];
+        var query = new Dictionary<string, string?>
+        {
+            ["output"] = "json",
+            ["countrycode"] = "GB",
+            ["latitude"] = latitude.ToString(CultureInfo.InvariantCulture),
+            ["longitude"] = longitude.ToString(CultureInfo.InvariantCulture),
+            ["distance"] = _options.RadiusKm.ToString(CultureInfo.InvariantCulture),
+            ["distanceunit"] = "KM",
+            ["maxresults"] = _options.ResultsPerCenter.ToString(CultureInfo.InvariantCulture),
+            ["compact"] = "true",
+            ["verbose"] = "false"
+        };
 
-        var url =
-            $"poi/?output=json" +
-            $"&countrycode=GB" +
-            $"&latitude={latitude}" +
-            $"&longitude={longitude}" +
-            $"&distance={distance}" +
-            $"&distanceunit=KM" +
-            $"&maxresults={maxResults}" +
-            $"&compact=false" +
-            $"&verbose=false";
-
-        var result = await _http.GetFromJsonAsync<List<OcmChargerDto>>(
-            url,
-            cancellationToken: ct);
-
+        var result = await _http.GetFromJsonAsync<List<OcmChargerDto>>(QueryHelpers.AddQueryString("poi", query), ct);
         return result ?? new List<OcmChargerDto>();
     }
 }

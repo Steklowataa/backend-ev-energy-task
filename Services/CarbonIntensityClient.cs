@@ -36,7 +36,7 @@ public class CarbonIntensityClient : ICarbonIntensityClient
     {
         var from = fromUtc.UtcDateTime.ToString(DateFormat);
         var to = toUtc.UtcDateTime.ToString(DateFormat);
-        var url = $"{_baseUrl}/{resource}/{from}/{to}";
+        var url = $"{resource}/{from}/{to}";
 
         using var response = await _httpClient.GetAsync(url, ct);
         response.EnsureSuccessStatusCode();
