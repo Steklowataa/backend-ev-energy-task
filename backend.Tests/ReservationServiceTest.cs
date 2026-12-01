@@ -30,7 +30,7 @@ public class ReservationServiceTests
             })
         );
         db.SaveChanges();
-        return new ReservationService(db);
+        return new ReservationService(db, TimeProvider.System);
     }
 
     private static DateTimeOffset Tomorrow(int hour) =>
@@ -53,18 +53,18 @@ public class ReservationServiceTests
     public async Task Rejects_start_in_the_past()
     {
         var service = CreateService();
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.CreateAsync(Alice, new CreateReservationRequest(1, DateTimeOffset.UtcNow.AddHours(-1), 2)));
         Assert.Equal(400, ex.StatusCode);
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(7)]
+    [InlineData(ChargingRules.MaxHours + 1)]
     public async Task Rejects_invalid_duration(int hours)
     {
         var service = CreateService();
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(10), hours)));
         Assert.Equal(400, ex.StatusCode);
     }
@@ -73,7 +73,7 @@ public class ReservationServiceTests
     public async Task Rejects_unknown_charger()
     {
         var service = CreateService();
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.CreateAsync(Alice, new CreateReservationRequest(999, Tomorrow(10), 2)));
         Assert.Equal(404, ex.StatusCode);
     }
@@ -84,7 +84,7 @@ public class ReservationServiceTests
         var service = CreateService();
         await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3));
 
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.CreateAsync(Bob, new CreateReservationRequest(1, Tomorrow(16), 2)));
         Assert.Equal(409, ex.StatusCode);
     }
@@ -103,7 +103,7 @@ public class ReservationServiceTests
     public async Task Allows_back_to_back_reservations()
     {
         var service = CreateService();
-        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); 
 
         var result = await service.CreateAsync(Bob, new CreateReservationRequest(1, Tomorrow(17), 1));
         Assert.Equal(Tomorrow(17), result.From);
@@ -126,7 +126,7 @@ public class ReservationServiceTests
         var service = CreateService();
         var created = await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3));
 
-        var ex = await Assert.ThrowsAsync<ReservationException>(() => service.CancelAsync(Bob, created.Id));
+        var ex = await Assert.ThrowsAsync<ApiException>(() => service.CancelAsync(Bob, created.Id));
         Assert.Equal(404, ex.StatusCode);
     }
 
@@ -142,7 +142,6 @@ public class ReservationServiceTests
         Assert.Equal(1, mine[0].ChargerId);
     }
 
-
     [Fact]
     public async Task Available_returns_all_chargers_when_nothing_is_reserved()
     {
@@ -157,9 +156,9 @@ public class ReservationServiceTests
     public async Task Available_excludes_charger_with_overlapping_reservation()
     {
         var service = CreateService();
-        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); 
 
-        var result = await service.GetAvailableChargersAsync(Tomorrow(15), 2); // 15-17
+        var result = await service.GetAvailableChargersAsync(Tomorrow(15), 2); 
 
         Assert.DoesNotContain(result, c => c.Id == 1);
         Assert.Equal(7, result.Length);
@@ -169,9 +168,9 @@ public class ReservationServiceTests
     public async Task Available_excludes_charger_when_query_overlaps_reservation_start()
     {
         var service = CreateService();
-        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); 
 
-        var result = await service.GetAvailableChargersAsync(Tomorrow(12), 3); // 12-15
+        var result = await service.GetAvailableChargersAsync(Tomorrow(12), 3); 
 
         Assert.DoesNotContain(result, c => c.Id == 1);
     }
@@ -180,7 +179,7 @@ public class ReservationServiceTests
     public async Task Available_includes_charger_when_terms_only_touch()
     {
         var service = CreateService();
-        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); // 14-17
+        await service.CreateAsync(Alice, new CreateReservationRequest(1, Tomorrow(14), 3)); 
 
         var after = await service.GetAvailableChargersAsync(Tomorrow(17), 2);  // zaczyna się, gdy tamta się kończy
         var before = await service.GetAvailableChargersAsync(Tomorrow(11), 3); // kończy się, gdy tamta się zaczyna
@@ -220,7 +219,7 @@ public class ReservationServiceTests
     {
         var service = CreateService();
 
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.GetAvailableChargersAsync(DateTimeOffset.UtcNow.AddHours(-1), 2));
 
         Assert.Equal(400, ex.StatusCode);
@@ -228,12 +227,12 @@ public class ReservationServiceTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(7)]
+    [InlineData(ChargingRules.MaxHours + 1)]
     public async Task Available_rejects_invalid_hours(int hours)
     {
         var service = CreateService();
 
-        var ex = await Assert.ThrowsAsync<ReservationException>(() =>
+        var ex = await Assert.ThrowsAsync<ApiException>(() =>
             service.GetAvailableChargersAsync(Tomorrow(10), hours));
 
         Assert.Equal(400, ex.StatusCode);

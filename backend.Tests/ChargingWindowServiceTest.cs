@@ -26,11 +26,14 @@ public class ChargingWindowServiceTests
     private static GenerationSlot[] Slots(DateTime start, params double[] values) =>
         values.Select((v, i) => Slot(start.AddMinutes(30 * i), v)).ToArray();
 
+    private static ChargingWindowService CreateService(params GenerationSlot[] slots) =>
+        new(new FakeClient(slots), TimeProvider.System);
+
     [Fact]
     public async Task Finds_best_window_across_midnight()
     {
         var start = new DateTime(2026, 11, 27, 22, 30, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, 10, 80, 90, 85, 95, 20)));
+        var service = CreateService(Slots(start, 10, 80, 90, 85, 95, 20));
 
         var result = await service.GetBestWindowsAsync(2);
 
@@ -45,7 +48,7 @@ public class ChargingWindowServiceTests
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
         var values = new double[] { 90, 90, 10, 10, 80, 80, 10, 10, 70, 70, 10, 10 };
-        var service = new ChargingWindowService(new FakeClient(Slots(start, values)));
+        var service = CreateService(Slots(start, values));
 
         var result = await service.GetBestWindowsAsync(1);
 
@@ -62,9 +65,9 @@ public class ChargingWindowServiceTests
     public async Task Throws_when_not_enough_data()
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, 50, 50)));
+        var service = CreateService(Slots(start, 50, 50));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetBestWindowsAsync(3));
+        await Assert.ThrowsAsync<UpstreamDataException>(() => service.GetBestWindowsAsync(3));
     }
 
     [Theory]
@@ -73,15 +76,16 @@ public class ChargingWindowServiceTests
     [InlineData(-1)]
     public async Task Rejects_invalid_hours(int hours)
     {
-        var service = new ChargingWindowService(new FakeClient(Array.Empty<GenerationSlot>()));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.GetBestWindowsAsync(hours));
+        var service = CreateService(Array.Empty<GenerationSlot>());
+        var ex = await Assert.ThrowsAsync<ApiException>(() => service.GetBestWindowsAsync(hours));
+        Assert.Equal(400, ex.StatusCode);
     }
-    
+
     [Fact]
     public async Task Window_length_matches_requested_hours()
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, Enumerable.Repeat(50.0, 24).ToArray())));
+        var service = CreateService(Slots(start, Enumerable.Repeat(50.0, 24).ToArray()));
 
         var result = await service.GetBestWindowsAsync(3);
 
@@ -92,7 +96,7 @@ public class ChargingWindowServiceTests
     public async Task Tie_picks_the_earliest_window()
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, Enumerable.Repeat(50.0, 8).ToArray())));
+        var service = CreateService(Slots(start, Enumerable.Repeat(50.0, 8).ToArray()));
 
         var result = await service.GetBestWindowsAsync(1);
 
@@ -104,13 +108,13 @@ public class ChargingWindowServiceTests
     public async Task Returns_fewer_than_three_when_no_more_non_overlapping_windows_fit()
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, 10, 20, 30, 40)));
+        var service = CreateService(Slots(start, 10, 20, 30, 40));
 
         var result = await service.GetBestWindowsAsync(1);
 
         Assert.Equal(2, result.Length);
-        Assert.Equal(35, result[0].CleanEnergyPercent); 
-        Assert.Equal(15, result[1].CleanEnergyPercent); 
+        Assert.Equal(35, result[0].CleanEnergyPercent);
+        Assert.Equal(15, result[1].CleanEnergyPercent);
     }
 
     [Fact]
@@ -118,7 +122,7 @@ public class ChargingWindowServiceTests
     {
         var start = new DateTime(2026, 11, 27, 0, 0, 0, DateTimeKind.Utc);
         var shuffled = Slots(start, 10, 90, 90, 10).Reverse().ToArray();
-        var service = new ChargingWindowService(new FakeClient(shuffled));
+        var service = CreateService(shuffled);
 
         var result = await service.GetBestWindowsAsync(1);
 
@@ -129,9 +133,8 @@ public class ChargingWindowServiceTests
     [Fact]
     public async Task Returns_times_in_london_offset()
     {
-    // lipiec: Londyn to UTC+1
         var start = new DateTime(2026, 7, 15, 10, 0, 0, DateTimeKind.Utc);
-        var service = new ChargingWindowService(new FakeClient(Slots(start, 50, 50)));
+        var service = CreateService(Slots(start, 50, 50));
 
         var result = await service.GetBestWindowsAsync(1);
 

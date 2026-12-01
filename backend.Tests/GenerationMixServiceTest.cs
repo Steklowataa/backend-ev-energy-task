@@ -10,7 +10,8 @@ public class GenerationMixServiceTests
 
     private static GenerationSlot Slot(int dayOffset, int minutes, params (string Fuel, double Perc)[] mix)
     {
-        var start = LondonTime.StartOfDayUtc(LondonTime.TodayLondon().AddDays(dayOffset))
+        var today = LondonTime.TodayLondon(DateTimeOffset.UtcNow);
+        var start = LondonTime.StartOfDayUtc(today.AddDays(dayOffset))
             .UtcDateTime.AddMinutes(minutes);
 
         return new GenerationSlot(
@@ -20,9 +21,8 @@ public class GenerationMixServiceTests
     }
 
     private static GenerationMixService CreateService(params GenerationSlot[] slots) =>
-        new(new FakeClient(slots));
+        new(new FakeClient(slots), TimeProvider.System);
 
-    // po jednym slocie na każdy z trzech dni
     private static GenerationSlot[] OneSlotPerDay(params (string Fuel, double Perc)[] mix) =>
         new[] { Slot(0, 0, mix), Slot(1, 0, mix), Slot(2, 0, mix) };
 
@@ -33,7 +33,7 @@ public class GenerationMixServiceTests
 
         var result = await service.GetThreeDaySummaryAsync();
 
-        var today = LondonTime.TodayLondon();
+        var today = LondonTime.TodayLondon(DateTimeOffset.UtcNow);
         Assert.Equal(3, result.Length);
         Assert.Equal(
             new[] { today, today.AddDays(1), today.AddDays(2) }.Select(d => d.ToString("yyyy-MM-dd")),
@@ -87,8 +87,8 @@ public class GenerationMixServiceTests
     public async Task Ignores_slots_outside_the_three_day_range()
     {
         var slots = OneSlotPerDay(("wind", 50), ("gas", 50))
-            .Append(Slot(3, 0, ("wind", 99), ("gas", 1)))   // czwarty dzień
-            .Append(Slot(-1, 0, ("wind", 99), ("gas", 1)))  // wczoraj
+            .Append(Slot(3, 0, ("wind", 99), ("gas", 1)))  
+            .Append(Slot(-1, 0, ("wind", 99), ("gas", 1))) 
             .ToArray();
         var service = CreateService(slots);
 
@@ -103,6 +103,6 @@ public class GenerationMixServiceTests
     {
         var service = CreateService();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetThreeDaySummaryAsync());
+        await Assert.ThrowsAsync<UpstreamDataException>(() => service.GetThreeDaySummaryAsync());
     }
 }
